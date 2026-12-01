@@ -22,6 +22,7 @@ jobs:
           app-id: ${{ secrets.FETCHAI_DISPATCH_APP_ID }}
           private-key: ${{ secrets.FETCHAI_DISPATCH_APP_KEY }}
           repositories: priv_wasmd_sec,priv_wasmvm_sec
+          permission-contents: read
       - name: Build Docker container
         env:
           # Token with read access to the private go module dependencies
