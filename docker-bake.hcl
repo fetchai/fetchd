@@ -45,7 +45,7 @@ variable "GODEBUG" {
 #   install-static-v0.15.1  : release-pinned build (asserts the wasmvm version
 #                             and the static wasmvm archive SHA256)
 variable "INSTALL_TARGET" {
-  default = "install-static-v0.15.1"
+  default = "install-static-v0.15.2-rc0"
 }
 
 # Ledger support in the static binary ("true"/"false"). Defaults to true,

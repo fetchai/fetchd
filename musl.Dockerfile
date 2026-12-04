@@ -105,7 +105,7 @@ ARG LEDGER_ENABLED=true
 # The extraction of libwasmvm_muslc.<arch>.a from the module and the optional
 # checksum verification live in the Makefile, so they can be reused outside
 # Docker (e.g. on a bare Alpine CI runner) as well.
-ARG INSTALL_TARGET=install-static-v0.15.1
+ARG INSTALL_TARGET=install-static-v0.15.2-rc0
 
 COPY . .
 

@@ -163,19 +163,19 @@ build-static: static-wasmvm-lib
 	  BUILD_TAGS=$(STATIC_BUILD_TAGS) \
 	  LDFLAGS="$(STATIC_LDFLAGS)"
 
-# Release-pinned static build for v0.15.1: asserts the exact wasmvm version
+# Release-pinned static build for v0.15.2-rc0: asserts the exact wasmvm version
 # resolved from go.mod and the SHA256 of the *decompressed* static archive
 # before building. The checksums are for github.com/fetchai/priv_wasmvm_sec/v3
 # v3.0.8-rc.2 (the go.mod replace target of github.com/CosmWasm/wasmvm/v3);
 # update them whenever the wasmvm pin changes.
-verify-static-wasmvm-lib-v0.15.1: WASMVM_VERSION := v3.0.8-rc.3
-verify-static-wasmvm-lib-v0.15.1: WASMVM_SHA256_x86_64 := ab1a878ed3beecc5f3821b1fb1f73a5254443e3ba9bca53964a50a122ee77497
-verify-static-wasmvm-lib-v0.15.1: WASMVM_SHA256_aarch64 := cc9175235d1e0051002c33a94027a63a008b14dcc13ae483685e511d59754235
-verify-static-wasmvm-lib-v0.15.1: static-wasmvm-lib
-	@echo "--> Verifying wasmvm version pin for fetchd v0.15.1"
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_VERSION := v3.0.10-rc.4
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_x86_64 := 575c7b1f8f66e621975ccc7c5eb34ab53678b31fc10ca2385847ff56c242fd2f
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_aarch64 := 817ee8ed7e18fd06291a6e0537224ed3b1063e37b484c944299345a432073e6e
+verify-static-wasmvm-lib-v0.15.2-rc0: static-wasmvm-lib
+	@echo "--> Verifying wasmvm version pin for fetchd v0.15.2-rc0"
 	@if [ "$(WASMVM_VERSION)" != "$(STATIC_WASMVM_VERSION)" ]; then \
 	  echo "ERROR: wasmvm module version is '$(STATIC_WASMVM_VERSION)', but fetchd" >&2; \
-	  echo "       v0.15.1 is pinned to '$(WASMVM_VERSION)'." >&2; \
+	  echo "       v0.15.2-rc0 is pinned to '$(WASMVM_VERSION)'." >&2; \
 	  exit 1; \
 	fi
 	@echo "--> Verifying static wasmvm library checksum"
@@ -187,9 +187,9 @@ verify-static-wasmvm-lib-v0.15.1: static-wasmvm-lib
 	fi
 	@echo "    OK"
 
-install-static-v0.15.1: verify-static-wasmvm-lib-v0.15.1 install-static
+install-static-v0.15.2-rc0: verify-static-wasmvm-lib-v0.15.2-rc0 install-static
 
-.PHONY: install-static build-static verify-static-wasmvm-lib-v0.15.1 install-static-v0.15.1
+.PHONY: install-static build-static verify-static-wasmvm-lib-v0.15.2-rc0 install-static-v0.15.2-rc0
 
 ########################################
 ### Tools & dependencies
