@@ -287,6 +287,6 @@ retract (
 
 replace github.com/gogo/protobuf => github.com/regen-network/protobuf v1.3.3-alpha.regen.1
 
-replace github.com/cosmos/cosmos-sdk => github.com/fetchai/cosmos-sdk v0.20.1-0.20261213220217-1681e665dda3
+replace github.com/cosmos/cosmos-sdk => github.com/fetchai/cosmos-sdk v0.20.1
 
 replace cosmossdk.io/api => github.com/fetchai/cosmos-sdk/api v0.0.0-20260511202058-5a24a3348e83
