@@ -38,7 +38,7 @@
 #     -f musl.Dockerfile --build-context modcache=.modcache \
 #     --target hub -t fetchai/fetchd:musl --push .
 
-FROM golang:1.25.7-alpine3.23 AS builder
+FROM golang:1.26.11-alpine3.23 AS builder
 
 # build-base: gcc + musl-dev + make (needed for the static cgo/wasmvm link)
 # git:      the Makefile derives VERSION/COMMIT via `git describe`/`git log`

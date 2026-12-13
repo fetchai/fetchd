@@ -1,4 +1,4 @@
-FROM golang:1.25.7-bookworm AS builder
+FROM golang:1.26.11-bookworm AS builder
 
 # Set up dependencies
 ENV PACKAGES="jq curl wget jq file make git"
