@@ -41,9 +41,9 @@ variable "GODEBUG" {
 # --- Static (musl) image variables (see musl.Dockerfile) ---
 
 # Which Makefile static-install target to run in the builder stage:
-#   install-static          : generic static build, no checksum pinning
-#   install-static-v0.15.1  : release-pinned build (asserts the wasmvm version
-#                             and the static wasmvm archive SHA256)
+#   install-static               : generic static build, no checksum pinning
+#   install-static-v0.15.2-rc0   : release-pinned build (asserts the wasmvm
+#                                  version and the static wasmvm archive SHA256)
 variable "INSTALL_TARGET" {
   default = "install-static"
 }

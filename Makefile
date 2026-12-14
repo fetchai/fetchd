@@ -109,43 +109,120 @@ install: go.sum
 #
 # Requirements:
 #   - the build must run on a musl-based system (e.g. Alpine Linux) with
-#     gcc, make and xz available; the static-pie link mode used below is
-#     supported by musl but NOT by glibc
-#   - write access to /lib (the extracted archive must live in a default
+#     gcc, make, xz and curl available (xz decompresses a checked-in
+#     libwasmvm_muslc.<arch>.a.xz when present; curl downloads the archive
+#     from its GitHub release otherwise); the static-pie link mode used
+#     below is supported by musl but NOT by glibc
+#   - write access to /lib (the archive must live in a default
 #     linker search path, because the wasmvm cgo bindings link it via
 #     -lwasmvm_muslc.<arch>; in Docker/container builds this is a given)
 
 UNAME_M               := $(shell uname -m)
+# Normalize uname -m to the Go/wasmvm arch naming used in the archive file
+# names: wasmvm artifacts use Go arch names (libwasmvm_muslc.aarch64.a), but
+# uname -m reports arm64 on Apple Silicon (aarch64 on Linux, which is what
+# the musl builds run on).
+STATIC_WASMVM_ARCH    := $(if $(filter arm64,$(UNAME_M)),aarch64,$(UNAME_M))
 STATIC_WASMVM_MODULE  := github.com/CosmWasm/wasmvm/v3
 STATIC_WASMVM_VERSION := $(shell go list -mod=readonly -m -f '{{.Version}}' $(STATIC_WASMVM_MODULE))
-STATIC_WASMVM_LIB     := /lib/libwasmvm_muslc.$(UNAME_M).a
+STATIC_WASMVM_LIB     := /lib/libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a
 STATIC_BUILD_TAGS     := muslc
 STATIC_LDFLAGS        := -linkmode=external -extldflags=-static
 
-# Extract the static (musl) wasmvm archive shipped inside the module that
-# satisfies github.com/CosmWasm/wasmvm/v3 (following any `replace` directives
-# in go.mod) into /lib, so that the external linker (gcc) finds it when the
-# `muslc` build tag makes the wasmvm cgo bindings link it
-# (-lwasmvm_muslc.<arch>).
+# Install the static (musl) wasmvm archive (libwasmvm_muslc.<arch>.a) into
+# /lib, so that the external linker (gcc) finds it when the `muslc` build tag
+# makes the wasmvm cgo bindings link it (-lwasmvm_muslc.<arch>).
 #
-# The module dir is resolved *inside the recipe shell* (not via a Make
-# $(shell) expansion) so that the resolution provably happens after the
+# Two sources are tried, in order:
+#
+#  1. The libwasmvm_muslc.<arch>.a.xz archive checked into the module that
+#     satisfies github.com/CosmWasm/wasmvm/v3 (following any `replace`
+#     directives in go.mod). This is how the private Fetch.ai wasmvm forks
+#     ship the static archive; the public CosmWasm/wasmvm module does not
+#     check it in.
+#
+#  2. Fallback: the libwasmvm_muslc.<arch>.a artifact published on the GitHub
+#     release tagged with the *effective* wasmvm module version. The
+#     effective module path and version honour any `replace` directive for
+#     the wasmvm module in go.mod: if it is replaced (e.g. by a private fork
+#     at a different version), the *replacement's* path and version identify
+#     the GitHub repository and the release tag; otherwise the plain module
+#     path and version are used. The release's existence is established by
+#     fetching its checksums.txt, and the downloaded archive is verified
+#     against it (SHA256) before being installed.
+#
+# The module dir/path/version are resolved *inside the recipe shell* (not via
+# Make $(shell) expansions) so that the resolution provably happens after the
 # `go mod download` that precedes it. GOPRIVATE is cleared for the go
 # commands so the file:// GOPROXY cache is used for the private module
 # instead of an authenticated VCS fetch.
 .PHONY: static-wasmvm-lib
 static-wasmvm-lib: go.sum
-	@echo "--> Extracting static wasmvm library ($(STATIC_WASMVM_VERSION)) to $(STATIC_WASMVM_LIB)"
-	@dir=$$(GOPRIVATE= go list -mod=readonly -m -f '{{.Dir}}' $(STATIC_WASMVM_MODULE)); \
-	  if [ -z "$$dir" ]; then \
-	    GOPRIVATE= go mod download $(STATIC_WASMVM_MODULE); \
-	    dir=$$(GOPRIVATE= go list -mod=readonly -m -f '{{.Dir}}' $(STATIC_WASMVM_MODULE)); \
-	  fi; \
-	  if [ -z "$$dir" ]; then \
-	    echo "ERROR: could not resolve module dir for $(STATIC_WASMVM_MODULE)" >&2; \
+	@set -e; \
+	tmpdir=$$(mktemp -d); \
+	trap 'rm -rf "$$tmpdir"' EXIT; \
+	dir=$$(GOPRIVATE= go list -mod=readonly -m -f '{{.Dir}}' $(STATIC_WASMVM_MODULE) || true); \
+	if [ -z "$$dir" ]; then \
+	  GOPRIVATE= go mod download $(STATIC_WASMVM_MODULE) || true; \
+	  dir=$$(GOPRIVATE= go list -mod=readonly -m -f '{{.Dir}}' $(STATIC_WASMVM_MODULE) || true); \
+	fi; \
+	if [ -z "$$dir" ]; then \
+	  echo "ERROR: could not resolve module dir for $(STATIC_WASMVM_MODULE)" >&2; \
+	  exit 1; \
+	fi; \
+	if [ -f "$$dir/internal/api/libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a.xz" ]; then \
+	  echo "--> Extracting static wasmvm library ($(STATIC_WASMVM_VERSION)) to $(STATIC_WASMVM_LIB)"; \
+	  unxz -c "$$dir/internal/api/libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a.xz" > "$$tmpdir/libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a"; \
+	else \
+	  info=$$(GOPRIVATE= go list -mod=readonly -m -f '{{.Path}}|{{if .Replace}}{{.Replace.Path}}|{{.Replace.Version}}{{else}}{{.Path}}|{{.Version}}{{end}}' $(STATIC_WASMVM_MODULE)); \
+	  eff_path=$$(printf '%s' "$$info" | cut -d'|' -f2); \
+	  eff_ver=$$(printf '%s' "$$info" | cut -d'|' -f3); \
+	  if [ -z "$$eff_ver" ]; then \
+	    echo "ERROR: $(STATIC_WASMVM_MODULE) is replaced by the local directory" >&2; \
+	    echo "       '$$eff_path', which contains no checked-in" >&2; \
+	    echo "       libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a.xz, and a local directory has no" >&2; \
+	    echo "       GitHub release the static archive could be downloaded from." >&2; \
 	    exit 1; \
 	  fi; \
-	  unxz -c "$$dir/internal/api/libwasmvm_muslc.$(UNAME_M).a.xz" > "$(STATIC_WASMVM_LIB)"
+	  case "$$eff_path" in \
+	    github.com/*) \
+	      ;; \
+	    *) \
+	      echo "ERROR: the effective wasmvm module '$$eff_path' is not hosted on" >&2; \
+	      echo "       github.com; cannot download its release artifacts." >&2; \
+	      exit 1; \
+	      ;; \
+	  esac; \
+	  repo=$$(printf '%s' "$$eff_path" | sed -E 's|^github\.com/||; s|/v[0-9]+$$||'); \
+	  base="https://github.com/$$repo/releases/download/$$eff_ver"; \
+	  fetch() { \
+	    curl -fsSL --retry 3 "$$1" -o "$$2"; \
+	  }; \
+	  echo "--> No checked-in libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a.xz in the module ($(STATIC_WASMVM_VERSION)); downloading the release artifact from $$base"; \
+	  if ! fetch "$$base/checksums.txt" "$$tmpdir/checksums.txt"; then \
+	    echo "ERROR: no GitHub release with the static wasmvm library found for the" >&2; \
+	    echo "       effective module $$eff_path@$$eff_ver (checked $$base)." >&2; \
+	    exit 1; \
+	  fi; \
+	  expected=$$(awk '$$2 == "libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a" { print $$1 }' "$$tmpdir/checksums.txt"); \
+	  if [ -z "$$expected" ]; then \
+	    echo "ERROR: no SHA256 entry for libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a in" >&2; \
+	    echo "       $$base/checksums.txt" >&2; \
+	    exit 1; \
+	  fi; \
+	  if ! fetch "$$base/libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a" "$$tmpdir/libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a"; then \
+	    echo "ERROR: failed to download libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a from $$base" >&2; \
+	    exit 1; \
+	  fi; \
+	  actual=$$(sha256sum "$$tmpdir/libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a" | awk '{ print $$1 }'); \
+	  if [ "$$actual" != "$$expected" ]; then \
+	    echo "ERROR: SHA256 mismatch for the downloaded libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a" >&2; \
+	    echo "       expected (checksums.txt): $$expected" >&2; \
+	    echo "       actual:                    $$actual" >&2; \
+	    exit 1; \
+	  fi; \
+	fi; \
+	mv "$$tmpdir/libwasmvm_muslc.$(STATIC_WASMVM_ARCH).a" "$(STATIC_WASMVM_LIB)"
 	@chmod 644 "$(STATIC_WASMVM_LIB)"
 
 # Generic static build: no wasmvm archive checksum pinning. Use this for
@@ -164,13 +241,13 @@ build-static: static-wasmvm-lib
 	  LDFLAGS="$(STATIC_LDFLAGS)"
 
 # Release-pinned static build for v0.15.2-rc0: asserts the exact wasmvm version
-# resolved from go.mod and the SHA256 of the *decompressed* static archive
-# before building. The checksums are for github.com/fetchai/priv_wasmvm_sec/v3
-# v3.0.8-rc.2 (the go.mod replace target of github.com/CosmWasm/wasmvm/v3);
-# update them whenever the wasmvm pin changes.
-verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_VERSION := v3.0.10-rc.4
-verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_x86_64 := 575c7b1f8f66e621975ccc7c5eb34ab53678b31fc10ca2385847ff56c242fd2f
-verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_aarch64 := 817ee8ed7e18fd06291a6e0537224ed3b1063e37b484c944299345a432073e6e
+# resolved from go.mod and the SHA256 of the installed static archive before
+# building. The checksums are those published in the checksums.txt of the
+# CosmWasm/wasmvm v3.0.10 GitHub release (the go.mod pin of
+# github.com/CosmWasm/wasmvm/v3); update them whenever the wasmvm pin changes.
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_VERSION := v3.0.10
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_x86_64 := 6b61a55dc23ce9d045faf0e1e36c3b8d78c45e957be9c6be94eb51c9f18a4406
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_aarch64 := c580240c4c81862687bd3e28722d046511d74c3c73544d1df2886f6b13e89690
 verify-static-wasmvm-lib-v0.15.2-rc0: static-wasmvm-lib
 	@echo "--> Verifying wasmvm version pin for fetchd v0.15.2-rc0"
 	@if [ "$(WASMVM_VERSION)" != "$(STATIC_WASMVM_VERSION)" ]; then \
@@ -179,9 +256,9 @@ verify-static-wasmvm-lib-v0.15.2-rc0: static-wasmvm-lib
 	  exit 1; \
 	fi
 	@echo "--> Verifying static wasmvm library checksum"
-	@if [ "$$(sha256sum $(STATIC_WASMVM_LIB) | cut -d' ' -f1)" != "$(WASMVM_SHA256_$(UNAME_M))" ]; then \
+	@if [ "$$(sha256sum $(STATIC_WASMVM_LIB) | cut -d' ' -f1)" != "$(WASMVM_SHA256_$(STATIC_WASMVM_ARCH))" ]; then \
 	  echo "ERROR: SHA256 mismatch for $(STATIC_WASMVM_LIB)" >&2; \
-	  echo "       expected: $(WASMVM_SHA256_$(UNAME_M))" >&2; \
+	  echo "       expected: $(WASMVM_SHA256_$(STATIC_WASMVM_ARCH))" >&2; \
 	  echo "       actual:   $$(sha256sum $(STATIC_WASMVM_LIB) | cut -d' ' -f1)" >&2; \
 	  exit 1; \
 	fi
