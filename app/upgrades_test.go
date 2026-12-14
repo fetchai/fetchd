@@ -22,11 +22,16 @@ import (
 
 // useBlacklistAdmin makes the v0.15.2 upgrade handler use the given
 // administrator address for the duration of the test.
-func useBlacklistAdmin(t *testing.T, admin string) {
+func useBlacklistAdmin(t *testing.T, admin string, chainID string) {
 	t.Helper()
-	original := v0_15_2BlacklistAdmin
-	v0_15_2BlacklistAdmin = admin
-	t.Cleanup(func() { v0_15_2BlacklistAdmin = original })
+	original, exists := Admins[chainID]
+
+	Admins[chainID] = []string{admin}
+	t.Cleanup(func() {
+		if exists {
+			Admins[chainID] = original
+		}
+	})
 }
 
 // setupPreV0_15_2Chain returns a chain in the state in which a pre-v0.15.2
@@ -37,7 +42,6 @@ func setupPreV0_15_2Chain(t *testing.T, accounts ...testAccount) *testChain {
 	t.Helper()
 	c := setupChain(t, *blacklisttypes.DefaultGenesisState(), accounts...)
 	plan := upgradetypes.Plan{Name: UpgradeNameV0_15_2, Height: c.height + 2}
-
 	// Commit one more version of the state directly to the store (the app
 	// refuses to run blocks while a plan it has a handler for is pending):
 	// with all stores but the blacklist one, without the blacklist module
@@ -107,7 +111,7 @@ func (c *testChain) restart() {
 func TestV0_15_2Upgrade(t *testing.T) {
 	admin, alice, bob := newTestAccount(), newTestAccount(), newTestAccount()
 	c := setupPreV0_15_2Chain(t, admin, alice, bob)
-	useBlacklistAdmin(t, admin.addr.String())
+	useBlacklistAdmin(t, admin.addr.String(), c.ctx().ChainID())
 
 	// the upgrade block
 	c.nextBlock()
@@ -152,7 +156,7 @@ func TestV0_15_2Upgrade(t *testing.T) {
 func TestV0_15_2UpgradeFailsWithoutValidAdmin(t *testing.T) {
 	c := setupPreV0_15_2Chain(t)
 	// the administrator address placeholder has not been replaced
-	useBlacklistAdmin(t, "<BLACKLIST_ADMIN_ADDRESS>")
+	useBlacklistAdmin(t, "<BLACKLIST_ADMIN_ADDRESS>", c.ctx().ChainID())
 
 	_, err := c.finalizeBlock()
 	require.ErrorContains(t, err, "failed to initialize the blacklist module")
@@ -165,7 +169,7 @@ func TestV0_15_2UpgradeKeepsExistingBlacklistState(t *testing.T) {
 	s := setupBlacklist(t)
 	ctx := s.ctx()
 	s.blacklist(ctx, s.alice.addr, s.carol.addr)
-	useBlacklistAdmin(t, s.bob.addr.String())
+	useBlacklistAdmin(t, s.bob.addr.String(), ctx.ChainID())
 
 	plan := upgradetypes.Plan{Name: UpgradeNameV0_15_2, Height: ctx.BlockHeight()}
 	require.NoError(t, s.app.UpgradeKeeper.ApplyUpgrade(ctx, plan))

@@ -55,6 +55,11 @@ const UpgradeNameV0_15_2 = "v0.15.2"
 const MainnetAdminV0_15_2 = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
 const DoradoAdminV0_15_2 = "fetch10hxvpjfcw5cs20r3fvzs7vqze6fra943r59r29"
 
+var Admins = map[string][]string{
+	"fetchhub-4": {MainnetAdminV0_15_2},
+	"dorado-1":   {DoradoAdminV0_15_2},
+}
+
 // RegisterUpgradeHandlers registers the software upgrade handlers.
 //
 // The code is split into two clearly separated sections below:
@@ -483,15 +488,9 @@ var v0_15_2StoreUpgrades = storetypes.StoreUpgrades{
 // re-initialized.
 func (app *App) initBlacklistModuleV0_15_2(ctx context.Context, fromVM module.VersionMap) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	var admins []string
-
-	switch sdkCtx.ChainID() {
-	case "fetchhub-4":
-		admins =  []string{MainnetAdminV0_15_2}
-	case "dorado-1":
-		admins = []string{DoradoAdminV0_15_2}
-	default:
-		// No governance param changes for other chains.
+	var chainID = sdkCtx.ChainID()
+	var admins, exists = Admins[chainID]
+	if !exists {
 		return nil
 	}
 
