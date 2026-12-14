@@ -405,7 +405,8 @@ func (app *App) updateGovParamsV0_15_2(ctx sdk.Context) error {
 		// 30000000000000000000000 atestfet = 30000 * 10^18
 		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("afet", math.NewIntWithDecimal(30000, 18)))
 		params.ProposalCancelDest = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
-
+		expeditedVotingPeriod := 24 * time.Hour
+		params.ExpeditedVotingPeriod = &expeditedVotingPeriod
 	case "dorado-1":
 		// 4096000000000000000000 atestfet = 4096 * 10^18
 		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("atestfet", math.NewIntWithDecimal(4096, 18)))
