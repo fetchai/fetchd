@@ -404,7 +404,7 @@ func (app *App) updateGovParamsV0_15_2(ctx sdk.Context) error {
 	case "fetchhub-4":
 		// 4096000000000000000000 atestfet = 4096 * 10^18
 		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("afet", math.NewIntWithDecimal(4096, 18)))
-		params.ProposalCancelDest = "fetch15p3rl5aavw9rtu86tna5lgxfkz67zzr6ed4yhw"
+		params.ProposalCancelDest = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
 
 	case "dorado-1":
 		// 4096000000000000000000 atestfet = 4096 * 10^18
