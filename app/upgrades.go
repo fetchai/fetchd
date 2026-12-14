@@ -431,7 +431,7 @@ func (app *App) updateGovParamsV0_15_2(ctx sdk.Context) error {
 		return fmt.Errorf("failed to write gov params: %w", err)
 	}
 
-	app.Logger().Info("v0.15.1: updated gov params", "chain_id", ctx.ChainID())
+	app.Logger().Info("v0.15.2: updated gov params", "chain_id", ctx.ChainID())
 
 	return nil
 }
