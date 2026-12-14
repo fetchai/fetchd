@@ -53,7 +53,7 @@ require (
 	github.com/cosmos/cosmos-sdk v0.53.9
 	github.com/cosmos/gaia/v27 v27.3.0
 	github.com/cosmos/ibc-go/v10 v10.6.0
-	github.com/fetchai/cosmos-sdk-account-blacklisting v0.0.0-20261213214439-893f94308571
+	github.com/fetchai/cosmos-sdk-account-blacklisting v0.1.0
 	github.com/strangelove-ventures/tokenfactory v0.50.3
 )
 

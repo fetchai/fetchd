@@ -346,8 +346,8 @@ github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeO
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/fetchai/cosmos-sdk v0.20.1 h1:w9VDxRtj3H0k08EmN9SW1XllZ7M9x+1TIuyCHB9hNMk=
 github.com/fetchai/cosmos-sdk v0.20.1/go.mod h1:XadXofODABet1FNsqbSLiBqpEs5b9qIDLx/xL3sWRWY=
-github.com/fetchai/cosmos-sdk-account-blacklisting v0.0.0-20261213214439-893f94308571 h1:J2/QWTsNgXtUK9yat5YuDJJEIPEFzXJE+WC/aDH65gI=
-github.com/fetchai/cosmos-sdk-account-blacklisting v0.0.0-20261213214439-893f94308571/go.mod h1:vPGyM/gsn5/v9kEPwsYT51RpOXl8lg7tisl4Be4UNus=
+github.com/fetchai/cosmos-sdk-account-blacklisting v0.1.0 h1:5MCg1GbUxponttYY/mOLIjq9zpKIXdDoU27D/pbfFI0=
+github.com/fetchai/cosmos-sdk-account-blacklisting v0.1.0/go.mod h1:YUBFNDxSFTZ9+OAJ1oIlmh371Nc5o0UVsPeIb3HIXy8=
 github.com/fetchai/cosmos-sdk/api v0.0.0-20260511202058-5a24a3348e83 h1:9t3RKmMH/Ay+07CVfjNN7n/DQhx73HboWFG514jmVkU=
 github.com/fetchai/cosmos-sdk/api v0.0.0-20260511202058-5a24a3348e83/go.mod h1:e6faZ24J0TyOWdEv/QdE5RmQMzyCBTTz674ourTi0yU=
 github.com/fetchai/tokenfactory v0.1.1 h1:ozQ7v0GWhvDh42SifZpCbL9UL3lNFASw/cotEMKtVdM=
