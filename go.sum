@@ -348,8 +348,8 @@ github.com/fetchai/cosmos-sdk v0.20.1 h1:w9VDxRtj3H0k08EmN9SW1XllZ7M9x+1TIuyCHB9
 github.com/fetchai/cosmos-sdk v0.20.1/go.mod h1:XadXofODABet1FNsqbSLiBqpEs5b9qIDLx/xL3sWRWY=
 github.com/fetchai/cosmos-sdk-account-blacklisting v0.1.0 h1:5MCg1GbUxponttYY/mOLIjq9zpKIXdDoU27D/pbfFI0=
 github.com/fetchai/cosmos-sdk-account-blacklisting v0.1.0/go.mod h1:YUBFNDxSFTZ9+OAJ1oIlmh371Nc5o0UVsPeIb3HIXy8=
-github.com/fetchai/cosmos-sdk/api v0.0.0-20260511202058-5a24a3348e83 h1:9t3RKmMH/Ay+07CVfjNN7n/DQhx73HboWFG514jmVkU=
-github.com/fetchai/cosmos-sdk/api v0.0.0-20260511202058-5a24a3348e83/go.mod h1:e6faZ24J0TyOWdEv/QdE5RmQMzyCBTTz674ourTi0yU=
+github.com/fetchai/cosmos-sdk/api v0.0.0-20261213231620-590efd6e64d2 h1:MKpUWsvFaeBauyTn0Z4g5glHWW3Y49ilt18B0sKNlOI=
+github.com/fetchai/cosmos-sdk/api v0.0.0-20261213231620-590efd6e64d2/go.mod h1:J+sof74z/HVRNiIjzcC4Z6RzVlGGqtylnfZ86JHIns8=
 github.com/fetchai/tokenfactory v0.1.1 h1:ozQ7v0GWhvDh42SifZpCbL9UL3lNFASw/cotEMKtVdM=
 github.com/fetchai/tokenfactory v0.1.1/go.mod h1:VSYyeLuEyIvxbE2p4rfYAzjb0Pvo98A7oq2ztd7ynb8=
 github.com/fortytw2/leaktest v1.3.0 h1:u8491cBMTQ8ft8aeV+adlcytMZylmA5nnwwkRZjI8vw=
