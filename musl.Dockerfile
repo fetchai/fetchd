@@ -113,9 +113,11 @@ ARG LEDGER_ENABLED=true
 
 # Which Makefile static-install target to run:
 #   - install-static               : generic static build, no archive checksum pinning
-#   - install-static-v0.15.2-rc0   : release build for v0.15.2-rc0, additionally
-#                                    asserts the wasmvm version and the SHA256
-#                                    of the static wasmvm archive before building
+#   - install-static-v0.15.2       : release build for the v0.15.2 tag,
+#                                   additionally asserts the wasmvm version and
+#                                   the SHA256 of the static wasmvm archive
+#   - install-static-v0.15.2-rc0   : release build for the v0.15.2-rc0 tag
+#                                   (private wasmvm fork; run from that checkout)
 # The extraction of libwasmvm_muslc.<arch>.a from the module and the optional
 # checksum verification live in the Makefile, so they can be reused outside
 # Docker (e.g. on a bare Alpine CI runner) as well.

@@ -240,14 +240,20 @@ build-static: static-wasmvm-lib
 	  BUILD_TAGS=$(STATIC_BUILD_TAGS) \
 	  LDFLAGS="$(STATIC_LDFLAGS)"
 
+
 # Release-pinned static build for v0.15.2-rc0: asserts the exact wasmvm version
-# resolved from go.mod and the SHA256 of the installed static archive before
-# building. The checksums are those published in the checksums.txt of the
-# CosmWasm/wasmvm v3.0.10 GitHub release (the go.mod pin of
-# github.com/CosmWasm/wasmvm/v3); update them whenever the wasmvm pin changes.
-verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_VERSION := v3.0.10
-verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_x86_64 := 6b61a55dc23ce9d045faf0e1e36c3b8d78c45e957be9c6be94eb51c9f18a4406
-verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_aarch64 := c580240c4c81862687bd3e28722d046511d74c3c73544d1df2886f6b13e89690
+# resolved from go.mod and the SHA256 of the decompressed static archive
+# before building. The pins match the v0.15.2-rc0 tag, whose go.mod replaces
+# github.com/CosmWasm/wasmvm/v3 with the private fork
+# github.com/fetchai/cosmos-wasmvm-priv-dec-1-2026/v3 v3.0.10-rc.4 (its
+# checked-in libwasmvm_muslc.<arch>.a.xz archives decompress to exactly
+# these SHA256s); update them whenever the wasmvm pin changes.
+#
+# ==> Run this target from the v0.15.2-rc0 checkout (git checkout v0.15.2-rc0);
+#     on any other checkout the version/SHA256 assertions fail by design.
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_VERSION := v3.0.10-rc.4
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_x86_64 := 575c7b1f8f66e621975ccc7c5eb34ab53678b31fc10ca2385847ff56c242fd2f
+verify-static-wasmvm-lib-v0.15.2-rc0: WASMVM_SHA256_aarch64 := 817ee8ed7e18fd06291a6e0537224ed3b1063e37b484c944299345a432073e6e
 verify-static-wasmvm-lib-v0.15.2-rc0: static-wasmvm-lib
 	@echo "--> Verifying wasmvm version pin for fetchd v0.15.2-rc0"
 	@if [ "$(WASMVM_VERSION)" != "$(STATIC_WASMVM_VERSION)" ]; then \
@@ -264,9 +270,49 @@ verify-static-wasmvm-lib-v0.15.2-rc0: static-wasmvm-lib
 	fi
 	@echo "    OK"
 
+# Release-pinned static install for v0.15.2-rc0: static-wasmvm-lib (with the
+# pinned version/SHA256 assertions above) + install-static.
+# ==> Run from the v0.15.2-rc0 checkout; on any other checkout the assertions
+#     fail by design.
 install-static-v0.15.2-rc0: verify-static-wasmvm-lib-v0.15.2-rc0 install-static
 
-.PHONY: install-static build-static verify-static-wasmvm-lib-v0.15.2-rc0 install-static-v0.15.2-rc0
+
+# Release-pinned static build for v0.15.2: asserts the exact wasmvm version
+# resolved from go.mod and the SHA256 of the installed static archive before
+# building. The pins match the dependency state of the v0.15.2 release line:
+# go.mod resolves the public github.com/CosmWasm/wasmvm/v3 v3.0.10 (no
+# replace), whose static archives are downloaded from the v3.0.10 GitHub
+# release; the SHA256s are those published in its checksums.txt. Update the
+# pins whenever the wasmvm pin changes.
+#
+# ==> Run this target from the v0.15.2 checkout (git checkout v0.15.2);
+#     on any other checkout the version/SHA256 assertions fail by design.
+verify-static-wasmvm-lib-v0.15.2: WASMVM_VERSION := v3.0.10
+verify-static-wasmvm-lib-v0.15.2: WASMVM_SHA256_x86_64 := 6b61a55dc23ce9d045faf0e1e36c3b8d78c45e957be9c6be94eb51c9f18a4406
+verify-static-wasmvm-lib-v0.15.2: WASMVM_SHA256_aarch64 := c580240c4c81862687bd3e28722d046511d74c3c73544d1df2886f6b13e89690
+verify-static-wasmvm-lib-v0.15.2: static-wasmvm-lib
+	@echo "--> Verifying wasmvm version pin for fetchd v0.15.2"
+	@if [ "$(WASMVM_VERSION)" != "$(STATIC_WASMVM_VERSION)" ]; then \
+	  echo "ERROR: wasmvm module version is '$(STATIC_WASMVM_VERSION)', but fetchd" >&2; \
+	  echo "       v0.15.2 is pinned to '$(WASMVM_VERSION)'." >&2; \
+	  exit 1; \
+	fi
+	@echo "--> Verifying static wasmvm library checksum"
+	@if [ "$$(sha256sum $(STATIC_WASMVM_LIB) | cut -d' ' -f1)" != "$(WASMVM_SHA256_$(STATIC_WASMVM_ARCH))" ]; then \
+	  echo "ERROR: SHA256 mismatch for $(STATIC_WASMVM_LIB)" >&2; \
+	  echo "       expected: $(WASMVM_SHA256_$(STATIC_WASMVM_ARCH))" >&2; \
+	  echo "       actual:   $$(sha256sum $(STATIC_WASMVM_LIB) | cut -d' ' -f1)" >&2; \
+	  exit 1; \
+	fi
+	@echo "    OK"
+
+# Release-pinned static install for v0.15.2: static-wasmvm-lib (with the
+# pinned version/SHA256 assertions above) + install-static.
+# ==> Run from the v0.15.2 checkout; on any other checkout the assertions
+#     fail by design.
+install-static-v0.15.2: verify-static-wasmvm-lib-v0.15.2 install-static
+
+.PHONY: install-static build-static verify-static-wasmvm-lib-v0.15.2 install-static-v0.15.2 verify-static-wasmvm-lib-v0.15.2-rc0 install-static-v0.15.2-rc0
 
 ########################################
 ### Tools & dependencies

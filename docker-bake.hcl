@@ -42,8 +42,13 @@ variable "GODEBUG" {
 
 # Which Makefile static-install target to run in the builder stage:
 #   install-static               : generic static build, no checksum pinning
-#   install-static-v0.15.2-rc0   : release-pinned build (asserts the wasmvm
-#                                  version and the static wasmvm archive SHA256)
+#   install-static-v0.15.2       : release-pinned build for the v0.15.2 tag
+#                                  (asserts the wasmvm version and the static
+#                                  wasmvm archive SHA256 against the public
+#                                  wasmvm v3.0.10 release)
+#   install-static-v0.15.2-rc0   : release-pinned build for the v0.15.2-rc0
+#                                  tag (private wasmvm fork; run from that
+#                                  checkout)
 variable "INSTALL_TARGET" {
   default = "install-static"
 }
