@@ -19,6 +19,7 @@ import (
 	consensusparamtypes "github.com/cosmos/cosmos-sdk/x/consensus/types"
 	epochstypes "github.com/cosmos/cosmos-sdk/x/epochs/types"
 	"github.com/cosmos/cosmos-sdk/x/group"
+	"github.com/fetchai/cosmos-sdk-account-blacklisting/x/blacklist"
 
 	//minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
 	paramstypes "github.com/cosmos/cosmos-sdk/x/params/types"
@@ -29,7 +30,6 @@ import (
 	icatypes "github.com/cosmos/ibc-go/v10/modules/apps/27-interchain-accounts/types"
 	ibctransfertypes "github.com/cosmos/ibc-go/v10/modules/apps/transfer/types"
 	ibcexported "github.com/cosmos/ibc-go/v10/modules/core/exported"
-	"github.com/fetchai/cosmos-sdk-account-blacklisting/x/blacklist"
 	blacklisttypes "github.com/fetchai/cosmos-sdk-account-blacklisting/x/blacklist/types"
 	"github.com/fetchai/fetchd/app/ica_migration"
 	"github.com/fetchai/fetchd/app/traces"
@@ -52,9 +52,8 @@ const UpgradeNameV0_15_1 = "v0.15.1"
 // UpgradeNameV0_15_2 is the plan name of the CURRENT UPCOMING upgrade.
 const UpgradeNameV0_15_2 = "v0.15.2"
 
-
-const AdminV0_15_2 = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
-
+const MainnetAdminV0_15_2 = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
+const DoradoAdminV0_15_2 = "fetch10hxvpjfcw5cs20r3fvzs7vqze6fra943r59r29"
 
 // RegisterUpgradeHandlers registers the software upgrade handlers.
 //
@@ -408,20 +407,18 @@ func (app *App) updateGovParamsV0_15_2(ctx sdk.Context) error {
 	case "fetchhub-4":
 		// 30000000000000000000000 atestfet = 30000 * 10^18
 		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("afet", math.NewIntWithDecimal(30000, 18)))
-		params.ProposalCancelDest = AdminV0_15_2
+		params.ProposalCancelDest = MainnetAdminV0_15_2
 		expeditedVotingPeriod := 24 * time.Hour
 		params.ExpeditedVotingPeriod = &expeditedVotingPeriod
 	case "dorado-1":
 		// 4096000000000000000000 atestfet = 4096 * 10^18
 		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("atestfet", math.NewIntWithDecimal(4096, 18)))
-
+		params.ProposalCancelDest = DoradoAdminV0_15_2
 		votingPeriod := time.Hour
 		params.VotingPeriod = &votingPeriod
 
 		expeditedVotingPeriod := 30 * time.Minute
 		params.ExpeditedVotingPeriod = &expeditedVotingPeriod
-
-		params.ProposalCancelDest = "??"
 	default:
 		// No governance param changes for other chains.
 		return nil
@@ -485,14 +482,30 @@ var v0_15_2StoreUpgrades = storetypes.StoreUpgrades{
 // initialized exactly once. An already existing module is never
 // re-initialized.
 func (app *App) initBlacklistModuleV0_15_2(ctx context.Context, fromVM module.VersionMap) error {
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	var admins []string
+
+	switch sdkCtx.ChainID() {
+	case "fetchhub-4":
+		admins =  []string{MainnetAdminV0_15_2}
+	case "dorado-1":
+		admins = []string{DoradoAdminV0_15_2}
+	default:
+		// No governance param changes for other chains.
+		return nil
+	}
+
 	if _, exists := fromVM[blacklisttypes.ModuleName]; exists {
 		return nil
 	}
-	genesis := blacklisttypes.GenesisState{Admins: []string{AdminV0_15_2}}
+
+	genesis := blacklisttypes.GenesisState{Admins: admins}
 	if err := app.BlacklistKeeper.InitGenesis(ctx, genesis); err != nil {
 		return fmt.Errorf("failed to initialize the blacklist module: %w", err)
 	}
+
 	fromVM[blacklisttypes.ModuleName] = blacklist.ConsensusVersion
+
 	return nil
 }
 
