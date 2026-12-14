@@ -52,6 +52,10 @@ const UpgradeNameV0_15_1 = "v0.15.1"
 // UpgradeNameV0_15_2 is the plan name of the CURRENT UPCOMING upgrade.
 const UpgradeNameV0_15_2 = "v0.15.2"
 
+
+const AdminV0_15_2 = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
+
+
 // RegisterUpgradeHandlers registers the software upgrade handlers.
 //
 // The code is split into two clearly separated sections below:
@@ -404,7 +408,7 @@ func (app *App) updateGovParamsV0_15_2(ctx sdk.Context) error {
 	case "fetchhub-4":
 		// 30000000000000000000000 atestfet = 30000 * 10^18
 		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("afet", math.NewIntWithDecimal(30000, 18)))
-		params.ProposalCancelDest = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
+		params.ProposalCancelDest = AdminV0_15_2
 		expeditedVotingPeriod := 24 * time.Hour
 		params.ExpeditedVotingPeriod = &expeditedVotingPeriod
 	case "dorado-1":
@@ -462,23 +466,6 @@ func (app *App) registerV0_15_2UpgradeHandler(cfg module.Configurator) {
 	)
 }
 
-// BlacklistAdminAddress is the address of the blacklist admin set by the
-// v0.15.2 upgrade: the only account that can manage the blacklist.
-//
-// TODO: replace the placeholder with the actual administrator address before
-// releasing v0.15.2. The upgrade fails, without changing any state, while
-// this is not a valid address.
-//
-// After the upgrade the admins live in the blacklist module state. There is
-// no message to change them: that takes another upgrade handler calling
-// BlacklistKeeper.SetAdmins.
-const BlacklistAdminAddress = "<BLACKLIST_ADMIN_ADDRESS>"
-
-// v0_15_2BlacklistAdmin is the admin address used by the v0.15.2
-// upgrade handler. It is a variable only so that tests can substitute a valid
-// address for the BlacklistAdminAddress placeholder.
-var v0_15_2BlacklistAdmin = BlacklistAdminAddress
-
 // v0_15_2StoreUpgrades lists the KV stores added at the v0.15.2 upgrade
 // height: the store of the blacklist module
 // (github.com/fetchai/cosmos-sdk-account-blacklisting).
@@ -501,7 +488,7 @@ func (app *App) initBlacklistModuleV0_15_2(ctx context.Context, fromVM module.Ve
 	if _, exists := fromVM[blacklisttypes.ModuleName]; exists {
 		return nil
 	}
-	genesis := blacklisttypes.GenesisState{Admins: []string{v0_15_2BlacklistAdmin}}
+	genesis := blacklisttypes.GenesisState{Admins: []string{AdminV0_15_2}}
 	if err := app.BlacklistKeeper.InitGenesis(ctx, genesis); err != nil {
 		return fmt.Errorf("failed to initialize the blacklist module: %w", err)
 	}
