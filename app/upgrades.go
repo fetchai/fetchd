@@ -19,6 +19,7 @@ import (
 	consensusparamtypes "github.com/cosmos/cosmos-sdk/x/consensus/types"
 	epochstypes "github.com/cosmos/cosmos-sdk/x/epochs/types"
 	"github.com/cosmos/cosmos-sdk/x/group"
+	"github.com/fetchai/cosmos-sdk-account-blacklisting/x/blacklist"
 
 	//minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
 	paramstypes "github.com/cosmos/cosmos-sdk/x/params/types"
@@ -29,6 +30,7 @@ import (
 	icatypes "github.com/cosmos/ibc-go/v10/modules/apps/27-interchain-accounts/types"
 	ibctransfertypes "github.com/cosmos/ibc-go/v10/modules/apps/transfer/types"
 	ibcexported "github.com/cosmos/ibc-go/v10/modules/core/exported"
+	blacklisttypes "github.com/fetchai/cosmos-sdk-account-blacklisting/x/blacklist/types"
 	"github.com/fetchai/fetchd/app/ica_migration"
 	"github.com/fetchai/fetchd/app/traces"
 	"github.com/strangelove-ventures/tokenfactory/x/tokenfactory/keeper"
@@ -44,8 +46,19 @@ import (
 // binary can still correctly execute that upgrade if it is ever pending.
 const UpgradeNameV0_15_0 = "v0.15.0"
 
-// UpgradeNameV0_15_1 is the plan name of the CURRENT UPCOMING upgrade.
+// UpgradeNameV0_15_1 is the plan name of the PREVIOUS upgrade ("v0.15.1").
 const UpgradeNameV0_15_1 = "v0.15.1"
+
+// UpgradeNameV0_15_2 is the plan name of the CURRENT UPCOMING upgrade.
+const UpgradeNameV0_15_2 = "v0.15.2"
+
+const MainnetAdminV0_15_2 = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
+const DoradoAdminV0_15_2 = "fetch10hxvpjfcw5cs20r3fvzs7vqze6fra943r59r29"
+
+var Admins = map[string][]string{
+	"fetchhub-4": {MainnetAdminV0_15_2},
+	"dorado-1":   {DoradoAdminV0_15_2},
+}
 
 // RegisterUpgradeHandlers registers the software upgrade handlers.
 //
@@ -55,7 +68,9 @@ const UpgradeNameV0_15_1 = "v0.15.1"
 func (app *App) RegisterUpgradeHandlers(cfg module.Configurator) {
 	app.registerV0_15_0UpgradeHandler(cfg)
 	app.registerV0_15_1UpgradeHandler(cfg)
+	app.registerV0_15_2UpgradeHandler(cfg)
 	app.setStoreLoaderForPendingV0_15_0Upgrade()
+	app.setStoreLoaderForPendingV0_15_2Upgrade()
 }
 
 // ============================================================================
@@ -376,4 +391,138 @@ func (app *App) registerV0_15_1UpgradeHandler(cfg module.Configurator) {
 			return fromVM, nil
 		},
 	)
+}
+
+// updateGovParamsV0_15_1 is upgrade step 1 of the v0.15.1 upgrade: it
+// updates the x/gov module params:
+//
+//   - "fetchhub-4" (mainnet): expedited_min_deposit = 10240 * 10^18 afet
+//   - "dorado-1" (testnet):   expedited_min_deposit  = 4096 * 10^18 atestfet
+//     voting_period           = 1h
+//     expedited_voting_period = 30m
+//
+// For any other chain ID the governance params are left untouched.
+func (app *App) updateGovParamsV0_15_2(ctx sdk.Context) error {
+	params, err := app.GovKeeper.Params.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to read gov params: %w", err)
+	}
+
+	switch ctx.ChainID() {
+	case "fetchhub-4":
+		// 30000000000000000000000 atestfet = 30000 * 10^18
+		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("afet", math.NewIntWithDecimal(30000, 18)))
+		params.ProposalCancelDest = MainnetAdminV0_15_2
+		expeditedVotingPeriod := 24 * time.Hour
+		params.ExpeditedVotingPeriod = &expeditedVotingPeriod
+	case "dorado-1":
+		// 4096000000000000000000 atestfet = 4096 * 10^18
+		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("atestfet", math.NewIntWithDecimal(4096, 18)))
+		params.ProposalCancelDest = DoradoAdminV0_15_2
+		votingPeriod := time.Hour
+		params.VotingPeriod = &votingPeriod
+
+		expeditedVotingPeriod := 30 * time.Minute
+		params.ExpeditedVotingPeriod = &expeditedVotingPeriod
+	default:
+		// No governance param changes for other chains.
+		return nil
+	}
+
+	// Sanity-check the updated params before persisting them.
+	if err := params.ValidateBasic(); err != nil {
+		return fmt.Errorf("updated gov params are invalid: %w", err)
+	}
+
+	if err := app.GovKeeper.Params.Set(ctx, params); err != nil {
+		return fmt.Errorf("failed to write gov params: %w", err)
+	}
+
+	app.Logger().Info("v0.15.2: updated gov params", "chain_id", ctx.ChainID())
+
+	return nil
+}
+
+// registerV0_15_2UpgradeHandler
+func (app *App) registerV0_15_2UpgradeHandler(cfg module.Configurator) {
+	app.UpgradeKeeper.SetUpgradeHandler(
+		UpgradeNameV0_15_2,
+		func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+
+			sdkCtx := sdk.UnwrapSDKContext(ctx)
+
+			// ---- v0.15.2 upgrade steps (each step is independent) ----
+
+			// 1) Update the x/gov module params (chain-specific).
+			if err := app.updateGovParamsV0_15_2(sdkCtx); err != nil {
+				return nil, err
+			}
+
+			// 2) Initialize the blacklist module (new in this upgrade).
+			if err := app.initBlacklistModuleV0_15_2(ctx, fromVM); err != nil {
+				return nil, err
+			}
+
+			return app.mm.RunMigrations(ctx, cfg, fromVM)
+		},
+	)
+}
+
+// v0_15_2StoreUpgrades lists the KV stores added at the v0.15.2 upgrade
+// height: the store of the blacklist module
+// (github.com/fetchai/cosmos-sdk-account-blacklisting).
+var v0_15_2StoreUpgrades = storetypes.StoreUpgrades{
+	Added: []string{
+		blacklisttypes.StoreKey,
+	},
+}
+
+// initBlacklistModuleV0_15_2 is upgrade step 2 of the v0.15.2 upgrade: it
+// initializes the blacklist module with BlacklistAdminAddress as its only
+// admin and an empty blacklist.
+//
+// The module is initialized here rather than through RunMigrations, which
+// would use the default genesis state (no admins). Recording the module's
+// consensus version in fromVM makes RunMigrations skip it, so it is
+// initialized exactly once. An already existing module is never
+// re-initialized.
+func (app *App) initBlacklistModuleV0_15_2(ctx context.Context, fromVM module.VersionMap) error {
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	var chainID = sdkCtx.ChainID()
+	var admins, exists = Admins[chainID]
+	if !exists {
+		return nil
+	}
+
+	if _, exists := fromVM[blacklisttypes.ModuleName]; exists {
+		return nil
+	}
+
+	genesis := blacklisttypes.GenesisState{Admins: admins}
+	if err := app.BlacklistKeeper.InitGenesis(ctx, genesis); err != nil {
+		return fmt.Errorf("failed to initialize the blacklist module: %w", err)
+	}
+
+	fromVM[blacklisttypes.ModuleName] = blacklist.ConsensusVersion
+
+	return nil
+}
+
+// setStoreLoaderForPendingV0_15_2Upgrade installs the custom store loader
+// needed by the v0.15.2 upgrade (it mounts the new blacklist KV store).
+//
+// Like its v0.15.0 counterpart, this must run during app construction and is
+// a no-op unless the v0.15.2 plan is currently pending on disk.
+func (app *App) setStoreLoaderForPendingV0_15_2Upgrade() {
+	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
+	if err != nil {
+		panic(fmt.Sprintf("failed to read upgrade info from disk %s", err))
+	}
+	if app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
+		return
+	}
+
+	if upgradeInfo.Name == UpgradeNameV0_15_2 {
+		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &v0_15_2StoreUpgrades))
+	}
 }

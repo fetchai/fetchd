@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -145,6 +146,10 @@ import (
 	ibcexported "github.com/cosmos/ibc-go/v10/modules/core/exported"
 	ibckeeper "github.com/cosmos/ibc-go/v10/modules/core/keeper"
 	ibctm "github.com/cosmos/ibc-go/v10/modules/light-clients/07-tendermint"
+
+	"github.com/fetchai/cosmos-sdk-account-blacklisting/x/blacklist"
+	blacklistkeeper "github.com/fetchai/cosmos-sdk-account-blacklisting/x/blacklist/keeper"
+	blacklisttypes "github.com/fetchai/cosmos-sdk-account-blacklisting/x/blacklist/types"
 )
 
 const Name = "fetchd"
@@ -294,6 +299,7 @@ type App struct {
 	TransferKeeper      ibctransferkeeper.Keeper
 	WasmKeeper          wasmkeeper.Keeper
 	TokenFactoryKeeper  tokenfactorykeeper.Keeper
+	BlacklistKeeper     blacklistkeeper.Keeper
 
 	// the module manager
 	mm                 *module.Manager
@@ -367,6 +373,7 @@ func New(
 		paramstypes.StoreKey,
 		CapabilityStoreKey,
 		liquidtypes.StoreKey,
+		blacklisttypes.StoreKey,
 	)
 	tkeys := storetypes.NewTransientStoreKeys(paramstypes.TStoreKey)
 	memkeys := storetypes.NewMemoryStoreKeys(CapabilityMemStoreKey)
@@ -452,6 +459,18 @@ func New(
 		authtypes.NewModuleAddress(govtypes.ModuleName).String(),
 		logger,
 	)
+
+	app.BlacklistKeeper = blacklistkeeper.NewKeeper(
+		appCodec,
+		runtime.NewKVStoreService(keys[blacklisttypes.StoreKey]),
+		app.AccountKeeper,
+		app.ModuleAccountAddrs(),
+		app.isIBCTransferEscrowAddress,
+	)
+	// Reject bank transfers originating from blacklisted accounts. Their
+	// transactions and messages are rejected by the ante handler and the Msg
+	// handlers.
+	app.BankKeeper.AppendSendRestriction(app.BlacklistKeeper.SendRestriction)
 
 	app.StakingKeeper = stakingkeeper.NewKeeper(
 		appCodec,
@@ -796,6 +815,7 @@ func New(
 		ibctm.NewAppModule(tmLightClientModule),
 		tokenfactory.NewAppModule(app.TokenFactoryKeeper, app.AccountKeeper, app.BankKeeper, tokenFactorySS),
 		liquid.NewAppModule(appCodec, app.LiquidKeeper, app.AccountKeeper, app.BankKeeper, app.StakingKeeper),
+		blacklist.NewAppModule(appCodec, app.BlacklistKeeper),
 	)
 
 	// BasicModuleManager defines the module BasicManager is in charge of setting up basic,
@@ -893,6 +913,7 @@ func New(
 		wasmtypes.ModuleName,
 		tokenfactorytypes.ModuleName,
 		liquidtypes.ModuleName,
+		blacklisttypes.ModuleName,
 	}
 
 	exportModuleOrder := []string{
@@ -923,12 +944,15 @@ func New(
 		wasmtypes.ModuleName,
 		tokenfactorytypes.ModuleName,
 		liquidtypes.ModuleName,
+		blacklisttypes.ModuleName,
 	}
 
 	app.mm.SetOrderInitGenesis(genesisModuleOrder...)
 	app.mm.SetOrderExportGenesis(exportModuleOrder...)
 
-	cfg := module.NewConfigurator(app.appCodec, app.MsgServiceRouter(), app.GRPCQueryRouter())
+	// All Msg services are registered through the blacklist wrapper, so that
+	// every message handler rejects messages signed by a blacklisted account.
+	cfg := module.NewConfigurator(app.appCodec, app.BlacklistKeeper.MsgServer(app.MsgServiceRouter()), app.GRPCQueryRouter())
 	err = app.mm.RegisterServices(cfg)
 	if err != nil {
 		panic(err)
@@ -1026,6 +1050,7 @@ func (app *App) setAnteHandler(txConfig client.TxConfig, nodeConfig wasmtypes.No
 			WasmKeeper:            &app.WasmKeeper,
 			TXCounterStoreService: runtime.NewKVStoreService(txCounterStoreKey),
 			CircuitKeeper:         &app.CircuitKeeper,
+			BlacklistKeeper:       app.BlacklistKeeper,
 		},
 	)
 	if err != nil {
@@ -1092,6 +1117,20 @@ func (app *App) ModuleAccountAddrs() map[string]bool {
 	}
 
 	return modAccAddrs
+}
+
+// isIBCTransferEscrowAddress reports whether addr is the escrow account of an
+// existing IBC transfer channel. Escrow accounts are protocol-controlled but
+// are not module accounts, so the blacklist module cannot identify them
+// itself.
+func (app *App) isIBCTransferEscrowAddress(ctx context.Context, addr sdk.AccAddress) bool {
+	channels := app.IBCKeeper.ChannelKeeper.GetAllChannelsWithPortPrefix(sdk.UnwrapSDKContext(ctx), ibctransfertypes.PortID)
+	for _, channel := range channels {
+		if ibctransfertypes.GetEscrowAddress(channel.PortId, channel.ChannelId).Equals(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 // LegacyAmino returns SimApp's amino codec.

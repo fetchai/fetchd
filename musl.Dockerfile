@@ -9,7 +9,7 @@
 #     (libwasmvm_muslc.<arch>.a) selected by the `muslc` build tag.
 #   - The runtime image is plain Alpine + the static binary: no .so copying.
 #
-# The build is fully self-contained w.r.t. Go module downloads: the host must
+# The build is self-contained w.r.t. Go module downloads: the host must
 # provide a Go proxy-layout module cache (see the header of .dockerignore),
 # passed as a NAMED BUILD CONTEXT so it is never copied into image layers:
 #
@@ -18,9 +18,15 @@
 #     --target hub -t fetchai/fetchd:musl .
 #
 # (the musl-hub target in docker-bake.hcl wires this up automatically). This
-# avoids the need for a GitHub token (netrc) at build time even though the
-# module graph pulls in private repositories (github.com/fetchai/priv_wasmd_sec,
+# avoids the need for a GitHub netrc at build time even though the module
+# graph pulls in private repositories (github.com/fetchai/priv_wasmd_sec,
 # github.com/fetchai/priv_wasmvm_sec).
+#
+# EXCEPTION: the static wasmvm archive (libwasmvm_muslc.<arch>.a) is NOT part
+# of the module downloads when the effective wasmvm module does not check it
+# in (the public CosmWasm module does not); then it is downloaded from the
+# module's GitHub release and verified against the release's checksums.txt
+# (see the static-wasmvm-lib target in the Makefile).
 #
 # Populate the module cache on the host before building, e.g.:
 #
@@ -38,18 +44,22 @@
 #     -f musl.Dockerfile --build-context modcache=.modcache \
 #     --target hub -t fetchai/fetchd:musl --push .
 
-FROM golang:1.25.7-alpine3.23 AS builder
+FROM golang:1.26.11-alpine3.23 AS builder
 
 # build-base: gcc + musl-dev + make (needed for the static cgo/wasmvm link)
 # git:      the Makefile derives VERSION/COMMIT via `git describe`/`git log`
 #           (the build context includes .git, so do not add a .git entry to
 #           .dockerignore for this image)
-# xz:       to decompress the static wasmvm archive
+# xz:       to decompress the static wasmvm archive, in case the effective
+#           wasmvm module ships it checked-in (libwasmvm_muslc.<arch>.a.xz)
+# curl:     to download the static wasmvm archive from its GitHub release,
+#           when the module does not ship it checked-in (see the
+#           static-wasmvm-lib target in the Makefile)
 # linux-headers: Linux kernel UAPI headers, needed by the ledger support
 #           (github.com/zondax/hid compiles libusb sources that include
 #           <linux/types.h> etc.); only used when LEDGER_ENABLED=true, but
 #           installed unconditionally to keep the builder image uniform
-RUN apk add --no-cache build-base git xz linux-headers
+RUN apk add --no-cache build-base git xz curl linux-headers
 
 # Serve all Go modules from the pre-populated proxy cache, falling back to the
 # public proxy/direct only if something is missing. GOSUMDB is disabled since
@@ -86,11 +96,15 @@ RUN --mount=type=bind,from=modcache,source=/,target=/modcache \
     --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
-# Extract the static (musl) wasmvm archive shipped inside the module that
-# satisfies github.com/CosmWasm/wasmvm/v3 (following any `replace` directives
-# in go.mod) into /lib, verify it, and build. All of that lives in the
-# Makefile (see the static-wasmvm-lib / install-static* targets below), so
-# the same flow can be run outside Docker (e.g. on a bare Alpine CI runner).
+# Extract the static (musl) wasmvm archive into /lib and build. All of that
+# lives in the Makefile (see the static-wasmvm-lib / install-static* targets
+# below), so the same flow can be run outside Docker (e.g. on a bare Alpine
+# CI runner).
+#
+# The Makefile first tries the libwasmvm_muslc.<arch>.a.xz checked into the
+# effective wasmvm module; when the module does not ship it (the public
+# CosmWasm module does not), it downloads the archive from the module's
+# GitHub release and verifies it against the release's checksums.txt.
 
 # Optional: enable ledger support in the static build. Disabled by default:
 # statically linking the ledger/HID USB stack on musl needs extra care, and
@@ -98,14 +112,16 @@ RUN --mount=type=bind,from=modcache,source=/,target=/modcache \
 ARG LEDGER_ENABLED=true
 
 # Which Makefile static-install target to run:
-#   - install-static          : generic static build, no archive checksum pinning
-#   - install-static-v0.15.1  : release build for v0.15.1, additionally asserts
-#                               the wasmvm version and the SHA256 of the
-#                               static wasmvm archive before building
+#   - install-static               : generic static build, no archive checksum pinning
+#   - install-static-v0.15.2       : release build for the v0.15.2 tag,
+#                                   additionally asserts the wasmvm version and
+#                                   the SHA256 of the static wasmvm archive
+#   - install-static-v0.15.2-rc0   : release build for the v0.15.2-rc0 tag
+#                                   (private wasmvm fork; run from that checkout)
 # The extraction of libwasmvm_muslc.<arch>.a from the module and the optional
 # checksum verification live in the Makefile, so they can be reused outside
 # Docker (e.g. on a bare Alpine CI runner) as well.
-ARG INSTALL_TARGET=install-static-v0.15.2-rc0
+ARG INSTALL_TARGET=install-static
 
 COPY . .
 
