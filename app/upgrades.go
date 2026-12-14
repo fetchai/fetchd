@@ -402,8 +402,8 @@ func (app *App) updateGovParamsV0_15_2(ctx sdk.Context) error {
 
 	switch ctx.ChainID() {
 	case "fetchhub-4":
-		// 4096000000000000000000 atestfet = 4096 * 10^18
-		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("afet", math.NewIntWithDecimal(4096, 18)))
+		// 30000000000000000000000 atestfet = 30000 * 10^18
+		params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin("afet", math.NewIntWithDecimal(30000, 18)))
 		params.ProposalCancelDest = "fetch14g7vxdjpdhevfu50ed2skfu3ga8l6j95vd07x8"
 
 	case "dorado-1":
